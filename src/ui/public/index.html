@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Option Chain Monitor - Multi Instrument</title>
+    <link rel="stylesheet" href="/ui/app.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-left">
+        <h1 class="header-logo">
+          <span class="logo-icon">📊</span>
+          Option Chain Monitor
+        </h1>
+        <p class="subhead">Multi-Instrument Options & Futures Analytics</p>
+      </div>
+      
+      <div class="header-center">
+        <div class="instrument-selector-container">
+          <label for="instrument-selector" class="selector-label">Instrument:</label>
+          <select id="instrument-selector" class="instrument-selector">
+            <optgroup label="Indices">
+              <option value="NIFTY" selected>📊 Nifty 50</option>
+              <option value="BANKNIFTY">🏦 Bank Nifty</option>
+            </optgroup>
+            <optgroup label="Commodities">
+              <option value="CRUDE_OIL">🛢️ Crude Oil (MCX)</option>
+              <option value="NATURAL_GAS">💨 Natural Gas (MCX)</option>
+              <option value="GOLD">🪙 Gold (MCX)</option>
+              <option value="SILVER">🥈 Silver (MCX)</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="expiry-selector-container">
+          <label for="expiry-selector" class="selector-label">Expiry:</label>
+          <select id="expiry-selector" class="expiry-selector">
+            <option value="">Loading...</option>
+          </select>
+        </div>
+      </div>
+      
+      <div class="header-right">
+        <div class="status-group">
+          <span id="status-pill" class="status-pill">Connecting</span>
+          <div id="last-updated" class="last-updated">Last update: --</div>
+        </div>
+        <button id="fetch-now" class="fetch-now" type="button">🔄 Fetch Now</button>
+        <div id="stale-indicator" class="stale-indicator hidden"></div>
+      </div>
+    </header>
+
+    <section class="summary-grid">
+      <div class="summary-card">
+        <div class="summary-label">Instrument</div>
+        <div id="summary-underlying" class="summary-value">--</div>
+        <div id="summary-exchange" class="summary-badge">--</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">Expiry</div>
+        <div id="summary-expiry" class="summary-value">--</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">ATM Strike</div>
+        <div id="summary-atm" class="summary-value">--</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">Spot Price</div>
+        <div id="summary-spot" class="summary-value">--</div>
+        <div id="summary-spot-change" class="summary-change">--</div>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist" aria-label="Analytics modules">
+      <button class="tab-button is-active" type="button" role="tab" aria-selected="true" data-tab="market">
+        <span class="tab-icon">📈</span>
+        <span class="tab-label">Market Structure</span>
+      </button>
+      <button class="tab-button" type="button" role="tab" aria-selected="false" data-tab="strong-wall">
+        <span class="tab-icon">🧱</span>
+        <span class="tab-label">Strong Wall</span>
+      </button>
+      <button class="tab-button" type="button" role="tab" aria-selected="false" data-tab="reversal">
+        <span class="tab-icon">🔄</span>
+        <span class="tab-label">Reversal & Execution</span>
+      </button>
+      <button class="tab-button" type="button" role="tab" aria-selected="false" data-tab="ui-layer">
+        <span class="tab-icon">📊</span>
+        <span class="tab-label">Charts & Tables</span>
+      </button>
+      <button class="tab-button" type="button" role="tab" aria-selected="false" data-tab="sentiment">
+        <span class="tab-icon">💭</span>
+        <span class="tab-label">Market Sentiment</span>
+      </button>
+      <button class="tab-button" type="button" role="tab" aria-selected="false" data-tab="buyer-signals">
+        <span class="tab-icon">🎯</span>
+        <span class="tab-label">Option Buyer Signals</span>
+      </button>
+      <button class="tab-button" type="button" role="tab" aria-selected="false" data-tab="reversal-signals">
+        <span class="tab-icon">⚡</span>
+        <span class="tab-label">Reversal Signals</span>
+      </button>
+      <button class="tab-button" type="button" role="tab" aria-selected="false" data-tab="p0-analytics">
+        <span class="tab-icon">📉</span>
+        <span class="tab-label">P0 Analytics</span>
+      </button>
+      <button class="tab-button" type="button" role="tab" aria-selected="false" data-tab="market-depth">
+        <span class="tab-icon">📊</span>
+        <span class="tab-label">Market Depth (L3)</span>
+      </button>
+    </nav>
+
+    <main class="tab-panels">
+      <section class="tab-panel is-active" role="tabpanel" data-panel="market">
+        <div class="layout">
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Walls</h2>
+              <p>Highest wall scores near ATM.</p>
+            </header>
+            <div id="walls-chart" class="chart"></div>
+            <div id="walls-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Seller Flow</h2>
+              <p>Dominant seller pressure by strike.</p>
+            </header>
+            <div id="sellerflow-chart" class="chart"></div>
+            <div id="sellerflow-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Cluster Dominance</h2>
+              <p>Strike clustering by dominance.</p>
+            </header>
+            <div id="cluster-chart" class="chart"></div>
+            <div id="cluster-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Feature Builder (Derivations)</h2>
+              <p id="derived-meta">Rolling ΔOI(5), ΔOI%, Vol/OI near ATM.</p>
+            </header>
+            <div id="derived-chart" class="chart"></div>
+            <div id="derived-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Option Chain (Dhan)</h2>
+              <p id="option-chain-meta">Latest strikes near ATM from Dhan.</p>
+            </header>
+            <div id="option-chain-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Wall Changes</h2>
+              <p>Score shifts, flips, and migrations.</p>
+            </header>
+            <div id="wall-changes-table" class="table table-scroll"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Strong Wall Tab -->
+ <!-- Strong Wall Tab -->
+<section class="tab-panel" role="tabpanel" data-panel="strong-wall" id="tab-strong-wall">
+  <div class="layout">
+    <!-- Strong Wall Summary Status -->
+    <section class="panel wide">
+      <header class="panel-header">
+        <h2>⚡ Strong Wall Status</h2>
+        <p>Key metrics and strongest wall identification.</p>
+      </header>
+      <div class="strong-wall-summary">
+        <div class="metric-card primary">
+          <h3>Strongest Wall</h3>
+          <div id="sw-strongest-strike" class="value">--</div>
+          <div class="label">Strike</div>
+        </div>
+        <div class="metric-card info">
+          <h3>Score</h3>
+          <div id="sw-strongest-score" class="value">--</div>
+          <div id="sw-strongest-side" class="label">--</div>
+        </div>
+        <div class="metric-card success">
+          <h3>Wall Distribution</h3>
+          <div class="label">Strong: <span id="sw-strong-count">0</span></div>
+          <div class="label">Battleground: <span id="sw-battleground-count">0</span></div>
+          <div class="label">Weakening: <span id="sw-weakening-count">0</span></div>
+          <div class="label">Total: <span id="sw-total-count">0</span></div>
+        </div>
+        <div class="metric-card warning">
+          <h3>Risk Assessment</h3>
+          <div class="label">Nearby Walls (±150): <span id="sw-nearby-walls">0</span></div>
+          <div class="label">High Risk Walls: <span id="sw-high-risk-walls">0</span></div>
+          <div class="label">Avg Score: <span id="sw-avg-score">0.00</span></div>
+        </div>
+        <div class="metric-card info">
+          <h3>Market Position</h3>
+          <div class="label">Spot: <span id="sw-spot">--</span></div>
+          <div class="label">ATM: <span id="sw-atm">--</span></div>
+          <div class="label">Expiry: <span id="sw-expiry">--</span></div>
+          <div class="label">Instrument: <span id="sw-instrument">--</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Strong Walls Comparison Chart -->
+    <section class="panel wide">
+      <header class="panel-header">
+        <h2>🔴 Call Walls vs 🔵 Put Walls</h2>
+        <p>Comparative strength analysis across all strikes.</p>
+      </header>
+      <div class="chart-container">
+        <canvas id="strong-wall-comparison-chart"></canvas>
+      </div>
+    </section>
+
+    <!-- Top Strong Walls Table -->
+    <section class="panel wide">
+      <header class="panel-header">
+        <h2>📊 Top Strong Walls (All Strikes)</h2>
+        <p>Ranked by combined wall strength score with distance metrics.</p>
+      </header>
+      <div class="table table-scroll">
+        <table id="strong-walls-ranking-table" class="sw-table">
+          <thead>
+            <tr>
+              <th>Strike</th>
+              <th>Call OI</th>
+              <th>Put OI</th>
+              <th>Combined Score</th>
+              <th>Status</th>
+              <th>Risk Level</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="6" class="text-center">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Call Walls Detailed -->
+    <section class="panel">
+      <header class="panel-header">
+        <h2>🔴 Call Side Strong Walls</h2>
+        <p>Resistance levels identified by OI concentration.</p>
+      </header>
+      <div class="table table-scroll">
+        <table id="call-walls-table" class="sw-table">
+          <thead>
+            <tr>
+              <th>Strike</th>
+              <th>OI</th>
+              <th>Volume</th>
+              <th>Score</th>
+              <th>Distance</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="6" class="text-center">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Put Walls Detailed -->
+    <section class="panel">
+      <header class="panel-header">
+        <h2>🔵 Put Side Strong Walls</h2>
+        <p>Support levels identified by OI concentration.</p>
+      </header>
+      <div class="table table-scroll">
+        <table id="put-walls-table" class="sw-table">
+          <thead>
+            <tr>
+              <th>Strike</th>
+              <th>OI</th>
+              <th>Volume</th>
+              <th>Score</th>
+              <th>Distance</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="6" class="text-center">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Wall Proximity & Breakout Risk -->
+    <section class="panel wide">
+      <header class="panel-header">
+        <h2>⚠️ Proximity Alert & Breakout Risk</h2>
+        <p>Walls near current spot price and breakout probability.</p>
+      </header>
+      <div id="proximity-alert-content"></div>
+    </section>
+
+    <!-- Historical Wall Analysis (Time Series) -->
+    <section class="panel wide">
+      <header class="panel-header">
+        <h2>📈 Strong Wall Evolution (Time Series)</h2>
+        <p>How wall strength changes over time for key strikes.</p>
+      </header>
+      <div class="chart-container">
+        <canvas id="wall-evolution-chart"></canvas>
+      </div>
+    </section>
+
+    <!-- Wall Stability Score -->
+    <section class="panel">
+      <header class="panel-header">
+        <h2>🛡️ Wall Stability</h2>
+        <p>Measure of wall conviction vs. potential flips.</p>
+      </header>
+      <div id="wall-stability-content"></div>
+    </section>
+  </div>
+</section>
+
+
+
+
+      <section class="tab-panel" role="tabpanel" data-panel="market-depth">
+        <div class="layout">
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Level 3 Market Depth (DOM)</h2>
+              <p>Real-time depth feed with bid/ask levels.</p>
+              <div class="depth-controls">
+                <label class="depth-label" for="depth-symbol-input">Security ID</label>
+                <input type="text" id="depth-symbol-input" placeholder="e.g. 52001" />
+                <label class="depth-label" for="depth-segment-input">Segment</label>
+                <input type="text" id="depth-segment-input" placeholder="NSE_FNO" value="NSE_FNO" />
+                <label class="depth-label" for="depth-level-select">Depth</label>
+                <select id="depth-level-select">
+                  <option value="20" selected>20 Levels</option>
+                  <option value="200">200 Levels</option>
+                </select>
+                <button id="depth-subscribe-btn" class="fetch-now">Load Depth</button>
+              </div>
+            </header>
+
+            <div class="depth-container">
+              <div class="depth-column bid-col">
+                <div class="depth-header-row">
+                  <span>Orders</span>
+                  <span>Qty</span>
+                  <span>Bid</span>
+                </div>
+                <div id="depth-bids" class="depth-rows"></div>
+              </div>
+
+              <div class="depth-center-col">
+                <div class="depth-header-row"><span>Price</span></div>
+                <div id="depth-prices" class="depth-rows"></div>
+              </div>
+
+              <div class="depth-column ask-col">
+                <div class="depth-header-row">
+                  <span>Ask</span>
+                  <span>Qty</span>
+                  <span>Orders</span>
+                </div>
+                <div id="depth-asks" class="depth-rows"></div>
+              </div>
+            </div>
+
+            <div id="depth-status" class="panel-meta">Waiting for stream...</div>
+          </section>
+        </div>
+      </section>
+
+      <section class="tab-panel" role="tabpanel" data-panel="reversal">
+        <div class="layout">
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Reversal Engine (Seller-failure Based)</h2>
+              <p>Triggers only when all seller-failure criteria align.</p>
+            </header>
+            <ul class="rule-list">
+              <li>Seller unwind confirmed</li>
+              <li>Volume/OI spike detected</li>
+              <li>Wall failure registered</li>
+              <li>Structure break aligned</li>
+            </ul>
+            <div id="reversal-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Execution & Liquidity Guard</h2>
+              <p>Spread, OI, volume, and slippage filters.</p>
+            </header>
+            <ul class="rule-list">
+              <li>Spread% filter gate</li>
+              <li>OI & volume minimums</li>
+              <li>Max slippage estimate</li>
+              <li>Tradable yes/no verdict</li>
+            </ul>
+            <div id="execution-table" class="table table-scroll"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="tab-panel" role="tabpanel" data-panel="ui-layer">
+        <div class="layout">
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Net OI Flow (Windows)</h2>
+              <p>Put minus Call OI deltas over 3–60m.</p>
+            </header>
+            <div id="netoi-window-chart" class="chart"></div>
+            <div id="netoi-window-summary" class="panel-meta">Latest totals: --</div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>PCR Sentiment</h2>
+              <p>Put/Call ratio from cumulative OI.</p>
+            </header>
+            <div id="pcr-chart" class="chart"></div>
+            <div id="pcr-summary" class="panel-meta">PCR: --</div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Net OI Flow (3m Buckets)</h2>
+              <p>Aligned 3-minute buckets with ΔOI totals.</p>
+            </header>
+            <div id="netoi-bucket-chart" class="chart"></div>
+            <div id="netoi-bucket-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Total OI (Calls vs Puts)</h2>
+              <p>Cumulative OI by 3-minute bucket.</p>
+            </header>
+            <div id="oi-total-chart" class="chart"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>SellerFlow Heatmap</h2>
+              <p>ECharts heatmap across strike × time.</p>
+            </header>
+            <div id="heatmap-chart" class="chart"></div>
+            <div id="heatmap-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Spot + Wall Bands Overlay</h2>
+              <p>Spot price with nearby wall bands.</p>
+            </header>
+            <div id="spotwalls-chart" class="chart"></div>
+            <div id="spotwalls-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Event Markers</h2>
+              <p>Covering and flip events with annotations.</p>
+            </header>
+            <div id="events-chart" class="chart"></div>
+            <div id="events-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Module Tables (Latest)</h2>
+              <p>Most recent snapshot per module.</p>
+            </header>
+            <div id="module-latest-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Module Tables (Trend)</h2>
+              <p>Short-term module trend highlights.</p>
+            </header>
+            <div id="module-trend-table" class="table table-scroll"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="tab-panel" role="tabpanel" data-panel="sentiment">
+        <div class="layout">
+          <section class="panel">
+            <header class="panel-header">
+              <h2>Market Sentiment (PCR)</h2>
+              <p id="sentiment-summary">PCR: -- | Sentiment: --</p>
+            </header>
+            <div class="sentiment-cards">
+              <div class="sentiment-card">
+                <h3>PCR Ratio</h3>
+                <div id="sentiment-pcr-value" class="sentiment-value">--</div>
+                <div id="sentiment-label" class="sentiment-label">--</div>
+              </div>
+              <div class="sentiment-card">
+                <h3>Total Put OI</h3>
+                <div id="sentiment-put-oi" class="sentiment-value">--</div>
+              </div>
+              <div class="sentiment-card">
+                <h3>Total Call OI</h3>
+                <div id="sentiment-call-oi" class="sentiment-value">--</div>
+              </div>
+            </div>
+            <div class="chart-row">
+              <div id="sentiment-pie-chart" class="chart chart-half"></div>
+              <div id="sentiment-bar-chart" class="chart chart-half"></div>
+            </div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Change in P/C (Δ OI)</h2>
+              <p>Delta OI changes over time with 1-min auto refresh.</p>
+            </header>
+            <div id="delta-oi-chart" class="chart"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>PCR Window Comparison</h2>
+              <p>OI changes compared to different time windows.</p>
+            </header>
+            <div id="pcr-windows-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>PCR History</h2>
+              <p>Historical PCR values with changes and sentiment analysis.</p>
+            </header>
+            <div id="pcr-history-table" class="table table-scroll"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="tab-panel" role="tabpanel" data-panel="buyer-signals">
+        <div class="layout">
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Premium Heatmap - Momentum Tracker</h2>
+              <p id="heatmap-summary">Track premium changes across strikes to spot momentum</p>
+              <div class="heatmap-controls">
+                <label>Time Window:</label>
+                <select id="heatmap-window-select">
+                  <option value="5m" selected>5 Minutes</option>
+                  <option value="10m">10 Minutes</option>
+                  <option value="15m">15 Minutes</option>
+                  <option value="30m">30 Minutes</option>
+                </select>
+              </div>
+            </header>
+            <div id="premium-heatmap-chart" class="chart" style="height: 600px;"></div>
+            <div id="premium-signals" class="signal-box"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">                                                   
+              <h2>Volume vs OI Divergence</h2>
+              <p>Detect fresh positions vs position squaring</p>
+            </header>
+            <div id="vol-oi-chart" class="chart"></div>
+            <div id="vol-oi-signals" class="signal-box"></div>
+            <div id="vol-oi-table" class="table table-scroll"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>Implied Volatility Percentile</h2>
+              <p>Buy when IV is expanding, avoid when IV is at extremes</p>
+            </header>
+            <div class="iv-cards">
+              <div class="iv-card">
+                <h3>IV Percentile</h3>
+                <div id="iv-percentile-value" class="iv-value">--</div>
+                <div id="iv-percentile-label" class="iv-label">--</div>
+              </div>
+              <div class="iv-card">
+                <h3>IV Rank</h3>
+                <div id="iv-rank-value" class="iv-value">--</div>
+              </div>
+              <div class="iv-card">
+                <h3>IV Skew</h3>
+                <div id="iv-skew-value" class="iv-value">--</div>
+                <div id="iv-skew-label" class="iv-label">--</div>
+              </div>
+            </div>
+            <div id="iv-percentile-chart" class="chart"></div>
+            <div id="iv-signals" class="signal-box"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>🎯 Trade Recommendation Dashboard</h2>
+              <p>AI-powered strike recommendations with risk/reward analysis</p>
+            </header>
+            <div id="trade-recommendations" class="trade-recommendations-box"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>📊 Active Signals</h2>
+              <p>Confirmed signals being tracked in real-time</p>
+            </header>
+            <div id="active-signals-box" class="active-signals-box"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>📜 Signal History</h2>
+              <p>Past signals with outcomes (Target Hit, Stop Loss, Expired)</p>
+            </header>
+            <div id="signal-history-box" class="signal-history-box"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>📈 Performance Metrics</h2>
+              <p>Win rate, P&L, and reliability tracking</p>
+            </header>
+            <div id="performance-metrics-box" class="performance-metrics-box"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="tab-panel" role="tabpanel" data-panel="reversal-signals">
+        <div class="layout">
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>🔥 Combined Reversal Score</h2>
+              <p>Aggregated reversal probability from all 5 indicators</p>
+            </header>
+            <div id="combined-reversal-score" class="combined-reversal-box"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>1️⃣ OI Buildup Matrix</h2>
+              <p>4-quadrant analysis: Long/Short Buildup vs Unwinding</p>
+            </header>
+            <div id="oi-matrix" class="oi-matrix-container"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>2️⃣ Gamma Squeeze Detector</h2>
+              <p>Identify explosive moves when spot approaches max gamma strike</p>
+            </header>
+            <div id="gamma-squeeze" class="gamma-squeeze-container"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>3️⃣ Delta-Weighted OI Heatmap</h2>
+              <p>Institutional flow visualization with delta-weighted OI changes</p>
+            </header>
+            <div id="delta-oi-heatmap" class="delta-oi-container"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>4️⃣ PCR Divergence Indicator</h2>
+              <p>Extreme sentiment detection for contrarian reversal trades</p>
+            </header>
+            <div id="pcr-divergence" class="pcr-divergence-container"></div>
+          </section>
+
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>5️⃣ IV Rank Reversal Zones</h2>
+              <p>Mean reversion opportunities based on IV percentile</p>
+            </header>
+            <div id="iv-rank-reversal" class="iv-rank-container"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- P0 Analytics Tab -->
+      <section class="tab-panel" role="tabpanel" data-panel="p0-analytics">
+        <div class="layout">
+          
+          <!-- Gamma Regime & Execution Status -->
+          <section class="panel">
+            <header class="panel-header">
+              <h2>🎯 Market Regime & Execution Status</h2>
+              <p>Current gamma regime and execution gate status</p>
+            </header>
+            <div class="p0-status-grid">
+              <div id="gamma-regime-badge" class="regime-badge">Loading...</div>
+              <div id="execution-gates-summary" class="gates-summary">Loading...</div>
+            </div>
+          </section>
+
+          <!-- Option Buyer Survival Dashboard -->
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>⚡ Option Buyer Survival Dashboard</h2>
+              <p>Momentum velocity, premium decay alerts, and entry rules</p>
+            </header>
+            <div class="survival-dashboard">
+              <div id="momentum-velocity-gauge" class="survival-widget"></div>
+              <div id="premium-decay-alert" class="survival-widget"></div>
+            </div>
+          </section>
+
+          <!-- GEX / Gamma Profile -->
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>📊 GEX / Gamma Profile</h2>
+              <p>Net GEX per strike with top gamma walls and flip level</p>
+            </header>
+            <div id="gex-profile-chart" class="chart"></div>
+            <div id="gamma-walls-info" class="info-box"></div>
+          </section>
+
+          <!-- IV Smile / Skew -->
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>📈 IV Smile / Skew Analysis</h2>
+              <p>Strike vs IV with skew steepness detection</p>
+            </header>
+            <div id="iv-smile-chart" class="chart"></div>
+            <div id="iv-skew-metrics" class="metrics-box"></div>
+          </section>
+
+          <!-- Vol/OI Time-Series -->
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>📉 Vol/OI Time-Series</h2>
+              <p>ATM CE/PE Vol/OI ratio with impulse spike detection</p>
+            </header>
+            <div id="vol-oi-timeseries-chart" class="chart"></div>
+            <div id="vol-oi-spikes" class="spikes-list"></div>
+          </section>
+
+          <!-- Liquidity Vacuum -->
+          <section class="panel">
+            <header class="panel-header">
+              <h2>💧 Liquidity Vacuum Detector</h2>
+              <p>Spread tracking and liquidity warnings</p>
+            </header>
+            <div id="liquidity-vacuum-chart" class="chart"></div>
+            <div id="liquidity-alert" class="alert-box"></div>
+          </section>
+
+          <!-- PCR Trend Strength -->
+          <section class="panel">
+            <header class="panel-header">
+              <h2>🔄 PCR Trend Strength</h2>
+              <p>PCR velocity, acceleration, and reversal detection</p>
+            </header>
+            <div id="pcr-trend-chart" class="chart"></div>
+            <div id="pcr-metrics" class="metrics-box"></div>
+          </section>
+
+          <!-- Top Premium Movers -->
+          <section class="panel wide">
+            <header class="panel-header">
+              <h2>🚀 Top Premium Movers</h2>
+              <p>Smart money radar - top gainers and losers</p>
+            </header>
+            <div class="premium-movers-grid">
+              <div class="movers-section">
+                <h3>Top Gainers</h3>
+                <div id="premium-gainers-table" class="table"></div>
+              </div>
+              <div class="movers-section">
+                <h3>Top Losers</h3>
+                <div id="premium-losers-table" class="table"></div>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-content">
+        <div class="footer-section">
+          <span class="footer-label">Data Source:</span>
+          <code>/api/v1/latest/*</code>
+        </div>
+        <div class="footer-section">
+          <span class="footer-label">Refresh Rate:</span>
+          <span>30 seconds</span>
+        </div>
+        <div class="footer-section">
+          <span class="footer-label">Instrument:</span>
+          <span id="footer-instrument">--</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js" onerror="this.onerror=null;this.src='/vendor/echarts/echarts.min.js';"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <script src="ui/ui/instrumentSelector.js"></script>
+    <script src="ui/ui/strong-wall.js"></script>
+    <script src="/ui/p0-analytics.js"></script>
+    <script type="module" src="/ui/app.js"></script>
+   
+<script>
+  initStrongWallTab();  // ✅ Now works!
+</script>
+
+  </body>
+</html>
